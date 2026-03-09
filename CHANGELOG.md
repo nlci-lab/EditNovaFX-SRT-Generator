@@ -5,7 +5,7 @@ All notable changes to the USFM to SRT Converter will be documented in this file
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] - v3.0.0
+## [0.1.1-alpha] - 2026-03-09
 
 ### Added - Batch Processing Support
 - **Batch Mode:** Process entire books with multiple timing files at once
@@ -13,11 +13,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Combined Output:** `--combined` flag to merge all chapters into single SRT file
 - **Smart Detection:** Automatically detects single vs batch mode based on input
 - **Chapter Sorting:** Automatically sorts timing files by chapter number
+- **Empty Chapter Warnings:** Alerts when timing files don't match USFM content
+- **Comprehensive Tests:** Added test suite for single, batch, and combined modes
 
 ### Changed
 - **CLI Interface:** Enhanced to support both single and batch modes
-- **Version:** Updated to v3.0 to reflect major new feature
+- **Version System:** Updated to v0.1.1-alpha with version in EXE filename
 - **Help Text:** Updated usage examples to show batch processing options
+- **Windows Compatibility:** Replaced Unicode emojis with ASCII symbols ([+], [-], [!], [*])
+- **Build System:** Version extraction from Python file for automated builds
 
 ### Technical Details
 - Batch processing maintains backward compatibility with single file mode
