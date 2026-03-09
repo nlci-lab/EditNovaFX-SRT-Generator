@@ -4,7 +4,8 @@ Convert USFM Bible files + timing data to SRT subtitle format for video generati
 
 ## ✨ Features
 
-- ✅ **Pure Python** - No external dependencies required
+- ✅ **Standalone EXE** - Build once, run anywhere (no Python needed on user machines)
+- ✅ **Pure Python** - No external dependencies for runtime
 - ✅ **Clean Text Extraction** - Removes footnotes, cross-references, and USFM markers
 - ✅ **Automatic Segmentation** - Splits verses based on timing and separators
 - ✅ **Section Headings** - Includes section titles from `\s` markers
@@ -15,15 +16,29 @@ Convert USFM Bible files + timing data to SRT subtitle format for video generati
 
 ## 🚀 Quick Start
 
-### Basic Usage
+### Option 1: Use the Standalone EXE (Recommended for end users)
 ```bash
-python usfm_to_srt.py <usfm_file> <timing_file> [output_file]
+# Download or build the EXE, then run:
+usfm-to-srt.exe 42MRKsnd.SFM C01-01-MRK-01-timing.txt
+# Output: 42MRKsnd.srt
 ```
 
-### Example
+### Option 2: Use Python Script (For developers)
 ```bash
 python usfm_to_srt.py 42MRKsnd.SFM C01-01-MRK-01-timing.txt
 # Output: 42MRKsnd.srt
+```
+
+### Build Your Own EXE
+```bash
+# Run the automated build script
+.\build.bat
+
+# Or manually:
+pip install pyinstaller
+pyinstaller --onefile --name usfm-to-srt --console usfm_to_srt.py
+
+# Output: dist\usfm-to-srt.exe
 ```
 
 ### Test the Converter
@@ -80,20 +95,62 @@ Standard SRT format compatible with all video editors:
 
 ## 📖 Usage Examples
 
-### Convert Single Chapter
+### Using the Standalone EXE
 ```bash
+# Convert single chapter
+usfm-to-srt.exe 42MRKsnd.SFM C01-01-MRK-01-timing.txt
+
+# Specify output file
+usfm-to-srt.exe 42MRKsnd.SFM C01-01-MRK-01-timing.txt mark-chapter1.srt
+
+# View help
+usfm-to-srt.exe
+```
+
+### Using Python Script
+```bash
+# Convert single chapter
 python usfm_to_srt.py 42MRKsnd.SFM C01-01-MRK-01-timing.txt
-```
 
-### Specify Output File
-```bash
+# Specify output file
 python usfm_to_srt.py 42MRKsnd.SFM C01-01-MRK-01-timing.txt mark-chapter1.srt
-```
 
-### View Help
-```bash
+# View help
 python usfm_to_srt.py
 ```
+
+## 🏗️ Building the EXE
+
+### Automated Build (Recommended)
+```bash
+.\build.bat
+```
+
+This will:
+1. Install PyInstaller
+2. Test the Python script
+3. Build the standalone EXE
+4. Test the EXE
+5. Output: `dist\usfm-to-srt.exe` (~8-12 MB)
+
+### Manual Build
+```bash
+# Install PyInstaller
+pip install pyinstaller
+
+# Build EXE
+pyinstaller --onefile --name usfm-to-srt --console usfm_to_srt.py
+
+# Find your EXE
+# Location: dist\usfm-to-srt.exe
+```
+
+### Distribution
+The compiled EXE is:
+- **Standalone** - No Python needed on user machines
+- **Portable** - Copy and run anywhere on Windows
+- **Small** - ~8-12 MB (Python + script bundled)
+- **Compatible** - Windows 7/8/10/11
 
 Tab-delimited with these columns:
 - **Book** - Book code (e.g., MRK)
@@ -161,16 +218,19 @@ This tool is designed for integration with C# video generation applications:
 
 **Workflow:**
 1. User provides: USFM file + MP3 audio + timing file
-2. Generate SRT: `python usfm_to_srt.py book.SFM timing.txt`
+2. Generate SRT using either:
+   - **Option A (Recommended):** `usfm-to-srt.exe book.SFM timing.txt` (no Python needed)
+   - **Option B:** `python usfm_to_srt.py book.SFM timing.txt` (requires Python)
 3. C# app combines: MP3 + SRT → Video with subtitles
 4. Output: Video with synchronized Bible text
 
 ### Requirements for C# Integration
-- Python installed (or bundle as EXE)
-- Call via `Process.Start()` or similar
-- Parse SRT output for video overlay
+- **Use the EXE** (recommended - no dependencies on user machines)
+- Or use Python script (requires Python installed)
+- Call via `Process.Start()` from C#
+- Capture exit codes: 0 = success, 1 = error
 
-See `C#-INTEGRATION-GUIDE.md` for detailed integration examples.
+See `C#-INTEGRATION-GUIDE.md` for detailed integration examples with both EXE and Python approaches.
 
 ## 📁 File Structure
 
@@ -178,7 +238,10 @@ See `C#-INTEGRATION-GUIDE.md` for detailed integration examples.
 usfm-converter/
 ├── usfm_to_srt.py           # Main converter script
 ├── test_srt_converter.py    # Test script
-├── requirements.txt         # Python dependencies (empty - no deps!)
+├── build.bat                # Build EXE script
+├── requirements.txt         # Build dependencies (PyInstaller)
+├── README.md                # This file
+├── C#-INTEGRATION-GUIDE.md  # C# integration guide
 ├── README.md                # This file
 ├── C#-INTEGRATION-GUIDE.md  # C# integration guide
 ├── 42MRKsnd.SFM            # Sample USFM file

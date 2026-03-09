@@ -1,37 +1,58 @@
-# C# Integration Guide for USFM Converter
+# C# Integration Guide for USFM to SRT Converter
 
 ## Overview
-This guide explains how to integrate the USFM converter into your C# desktop application.
+This guide explains how to integrate the USFM to SRT converter into your C# video generation application.
+
+## Deployment Options
+
+### Option 1: Use Standalone EXE (Recommended)
+- **File:** `usfm-to-srt.exe`
+- **Size:** ~8-12 MB
+- **Advantages:**
+  - No Python installation required on user machines
+  - Single file deployment
+  - Faster startup
+  - No version conflicts
+
+### Option 2: Use Python Script
+- **File:** `usfm_to_srt.py`
+- **Requirements:** Python 3.7+ installed
+- **Advantages:**
+  - Easier to modify/debug
+  - Smaller file size
+  - Can see Python source code
+
+**Recommendation:** Use the EXE for production deployment.
 
 ## Exit Codes
 
-The `usfm-converter.exe` returns specific exit codes to help your application respond appropriately:
+The converter returns specific exit codes:
 
 | Exit Code | Meaning | Action |
 |-----------|---------|--------|
-| **0** | Success | All files converted successfully |
-| **1** | General Error | File not found, I/O error, etc. |
-| **2** | Validation Error | USFM file has syntax errors - needs cleanup |
+| **0** | Success | SRT file generated successfully |
+| **1** | Error | File not found, I/O error, invalid format |
 
-## C# Integration Example
+## C# Integration Examples
 
-### Basic Process Execution
+### Example 1: Basic Integration with EXE
 
 ```csharp
 using System;
 using System.Diagnostics;
 using System.IO;
 
-public class UsfmConverter
+public class UsfmToSrtConverter
 {
     private readonly string converterPath;
     
-    public UsfmConverter(string exePath)
+    public UsfmToSrtConverter(string exePath)
     {
+        // Path to usfm-to-srt.exe
         converterPath = exePath;
     }
     
-    public ConversionResult ConvertFile(string inputPath, bool ignoreErrors = false)
+    public ConversionResult Convert(string usfmFile, string timingFile, string outputFile = null)
     {
         var startInfo = new ProcessStartInfo
         {
@@ -43,13 +64,13 @@ public class UsfmConverter
         };
         
         // Build arguments
-        if (ignoreErrors)
+        if (string.IsNullOrEmpty(outputFile))
         {
-            startInfo.Arguments = $"--ignore-errors \"{inputPath}\"";
+            startInfo.Arguments = $"\"{usfmFile}\" \"{timingFile}\"";
         }
         else
         {
-            startInfo.Arguments = $"\"{inputPath}\"";
+            startInfo.Arguments = $"\"{usfmFile}\" \"{timingFile}\" \"{outputFile}\"";
         }
         
         using (var process = Process.Start(startInfo))
@@ -68,36 +89,22 @@ public class UsfmConverter
             };
         }
     }
+}
+
+public class ConversionResult
+{
+    public int ExitCode { get; set; }
+    public string Output { get; set; }
+    public string Errors { get; set; }
+    public bool Success { get; set; }
     
-    public ConversionResult ConvertFileWithFeedback(string inputPath)
+    public string GetStatusMessage()
     {
-        // First try without ignoring errors
-        var result = ConvertFile(inputPath, ignoreErrors: false);
-        
-        if (result.ExitCode == 2)
-        {
-            // Validation error - ask user what to do
-            var userChoice = ShowValidationErrorDialog(result.Output);
-            
-            switch (userChoice)
-            {
-                case UserChoice.CleanupFirst:
-                    // Return error, let user fix the USFM file
-                    return result;
-                    
-                case UserChoice.ConvertAnyway:
-                    // Retry with ignore-errors flag
-                    return ConvertFile(inputPath, ignoreErrors: true);
-                    
-                case UserChoice.Cancel:
-                    // User cancelled
-                    result.UserCancelled = true;
-                    return result;
-            }
-        }
-        
-        return result;
+        return ExitCode == 0 
+            ? "✓ SRT file generated successfully" 
+            : "✗ Conversion failed - check error details";
     }
+}
     
     private UserChoice ShowValidationErrorDialog(string errorDetails)
     {
@@ -159,22 +166,30 @@ public enum UserChoice
 
 ## Usage Examples
 
-### Example 1: Simple Conversion with Error Handling
+### Example 1: Basic Video Generation Workflow
 
 ```csharp
-var converter = new UsfmConverter(@"C:\Path\To\usfm-converter.exe");
-var result = converter.ConvertFile(@"C:\Books\42MRK.SFM");
+// Initialize converter (pointing to the EXE)
+var converter = new UsfmToSrtConverter(@".\dist\usfm-to-srt.exe");
+
+// Convert USFM + timing to SRT
+var result = converter.Convert(
+    usfmFile: @"C:\BibleFiles\42MRK.SFM",
+    timingFile: @"C:\BibleFiles\C01-01-MRK-01-timing.txt",
+    outputFile: @"C:\Output\mark-chapter1.srt"
+);
 
 if (result.Success)
 {
-    Console.WriteLine("Converted successfully!");
+    Console.WriteLine("SRT generated successfully!");
     Console.WriteLine($"Output: {result.Output}");
-}
-else if (result.ExitCode == 2)
-{
-    Console.WriteLine("USFM has validation errors.");
-    Console.WriteLine("Please clean up the file and try again.");
-    Console.WriteLine($"Details: {result.Output}");
+    
+    // Now generate video with MP3 + SRT
+    GenerateVideo(
+        audioFile: @"C:\Audio\mark-chapter1.mp3",
+        subtitleFile: @"C:\Output\mark-chapter1.srt",
+        outputVideo: @"C:\Videos\mark-chapter1.mp4"
+    );
 }
 else
 {
@@ -182,73 +197,40 @@ else
 }
 ```
 
-### Example 2: Interactive Conversion with User Choice
+### Example 2: Batch Chapter Processing
 
 ```csharp
-var converter = new UsfmConverter(@".\dist\usfm-converter.exe");
-var result = converter.ConvertFileWithFeedback(@"C:\Books\42MRK.SFM");
-
-if (result.Success)
+public async Task<BatchResult> ProcessMultipleChapters(
+    string usfmFile,
+    List<string> timingFiles,
+    string outputFolder)
 {
-    ShowSuccessNotification("File converted successfully!");
-}
-else if (result.UserCancelled)
-{
-    // User chose to cancel - do nothing
-}
-else
-{
-    ShowErrorNotification(result.GetStatusMessage());
-}
-```
-
-### Example 3: Batch Conversion with Progress
-
-```csharp
-public async Task<BatchConversionResult> ConvertMultipleFiles(
-    IEnumerable<string> files, 
-    IProgress<ConversionProgress> progress)
-{
-    var converter = new UsfmConverter(@".\dist\usfm-converter.exe");
-    var results = new BatchConversionResult();
-    var totalFiles = files.Count();
-    var current = 0;
+    var converter = new UsfmToSrtConverter(@".\dist\usfm-to-srt.exe");
+    var results = new BatchResult();
     
-    foreach (var file in files)
+    Directory.CreateDirectory(outputFolder);
+    
+    foreach (var timingFile in timingFiles)
     {
-        current++;
-        progress?.Report(new ConversionProgress 
-        { 
-            Current = current,
-            Total = totalFiles,
-            FileName = Path.GetFileName(file)
-        });
+        // Extract chapter number from timing filename
+        var chapterNum = ExtractChapterNumber(timingFile);
+        var outputFile = Path.Combine(outputFolder, $"chapter-{chapterNum}.srt");
         
         var result = await Task.Run(() => 
-            converter.ConvertFileWithFeedback(file));
+            converter.Convert(usfmFile, timingFile, outputFile));
         
         if (result.Success)
         {
             results.SuccessCount++;
-        }
-        else if (result.ExitCode == 2)
-        {
-            results.ValidationErrorCount++;
-            results.FailedFiles.Add(new FailedFile
-            {
-                Path = file,
-                Reason = "USFM validation error",
-                Details = result.Output
-            });
+            results.GeneratedFiles.Add(outputFile);
         }
         else
         {
             results.ErrorCount++;
             results.FailedFiles.Add(new FailedFile
             {
-                Path = file,
-                Reason = "Conversion error",
-                Details = result.Errors
+                Path = timingFile,
+                Reason = result.Errors
             });
         }
     }
@@ -257,156 +239,450 @@ public async Task<BatchConversionResult> ConvertMultipleFiles(
 }
 ```
 
-## Command Line Options
+### Example 3: Full Video Pipeline Integration
 
-### Standard Conversion
-```
-usfm-converter.exe "C:\Books\42MRK.SFM"
-```
-
-### Conversion with Error Ignoring
-```
-usfm-converter.exe --ignore-errors "C:\Books\42MRK.SFM"
-```
-
-### Batch Conversion (Folder)
-```
-usfm-converter.exe "C:\Books"
-```
-
-### Custom Output Location
-```
-usfm-converter.exe "C:\Books\42MRK.SFM" "C:\Output\Mark.csv"
-```
-
-### Batch with Output Folder
-```
-usfm-converter.exe "C:\Books" "C:\Output"
-```
-
-## Best Practices
-
-### 1. Always Handle Exit Code 2
-When you get exit code 2, **always inform the user** that their USFM file has errors. Don't silently retry with `--ignore-errors` as this may result in data loss.
-
-**Good:**
 ```csharp
-if (result.ExitCode == 2)
+public class VideoGenerator
 {
-    var choice = MessageBox.Show(
-        "USFM file has errors. Convert anyway?",
-        "Warning",
-        MessageBoxButtons.YesNo,
-        MessageBoxIcon.Warning
-    );
+    private readonly UsfmToSrtConverter srtConverter;
     
-    if (choice == DialogResult.Yes)
+    public VideoGenerator(string converterPath)
     {
-        // Retry with --ignore-errors
+        srtConverter = new UsfmToSrtConverter(converterPath);
+    }
+    
+    public VideoResult GenerateChapterVideo(
+        string usfmFile,
+        string timingFile,
+        string audioFile,
+        string outputVideo)
+    {
+        // Step 1: Generate SRT from USFM
+        var tempSrt = Path.GetTempFileName() + ".srt";
+        
+        var srtResult = srtConverter.Convert(usfmFile, timingFile, tempSrt);
+        
+        if (!srtResult.Success)
+        {
+            return new VideoResult 
+            { 
+                Success = false, 
+                Error = "Failed to generate SRT: " + srtResult.Errors 
+            };
+        }
+        
+        // Step 2: Combine audio + subtitles into video using FFmpeg
+        var ffmpegResult = RunFFmpeg(
+            audioFile: audioFile,
+            subtitleFile: tempSrt,
+            outputFile: outputVideo
+        );
+        
+        // Cleanup
+        File.Delete(tempSrt);
+        
+        return ffmpegResult;
+    }
+    
+    private VideoResult RunFFmpeg(string audioFile, string subtitleFile, string outputFile)
+    {
+        // Example FFmpeg command to create video from audio + SRT
+        var ffmpegArgs = $"-i \"{audioFile}\" " +
+                        $"-vf \"subtitles='{subtitleFile}':force_style='FontSize=24'\" " +
+                        $"-c:a copy \"{outputFile}\"";
+        
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = "ffmpeg.exe",
+            Arguments = ffmpegArgs,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        
+        using (var process = Process.Start(startInfo))
+        {
+            process.WaitForExit();
+            
+            return new VideoResult
+            {
+                Success = process.ExitCode == 0,
+                OutputFile = outputFile
+            };
+        }
     }
 }
 ```
 
-**Bad:**
+### Example 4: Using Python Script Instead of EXE
+
 ```csharp
-// DON'T DO THIS - silently ignoring errors loses data
-if (result.ExitCode != 0)
+public class UsfmToSrtConverterPython
 {
-    result = ConvertFile(inputPath, ignoreErrors: true);
+    private readonly string pythonPath;
+    private readonly string scriptPath;
+    
+    public UsfmToSrtConverterPython(string pythonExe, string scriptFile)
+    {
+        pythonPath = pythonExe;  // e.g., "python.exe" or "C:\\Python39\\python.exe"
+        scriptPath = scriptFile;  // e.g., "usfm_to_srt.py"
+    }
+    
+    public ConversionResult Convert(string usfmFile, string timingFile, string outputFile = null)
+    {
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = pythonPath,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        
+        // Build arguments: python usfm_to_srt.py <args>
+        if (string.IsNullOrEmpty(outputFile))
+        {
+            startInfo.Arguments = $"\"{scriptPath}\" \"{usfmFile}\" \"{timingFile}\"";
+        }
+        else
+        {
+            startInfo.Arguments = $"\"{scriptPath}\" \"{usfmFile}\" \"{timingFile}\" \"{outputFile}\"";
+        }
+        
+        using (var process = Process.Start(startInfo))
+        {
+            string output = process.StandardOutput.ReadToEnd();
+            string errors = process.StandardError.ReadToEnd();
+            
+            process.WaitForExit();
+            
+            return new ConversionResult
+            {
+                ExitCode = process.ExitCode,
+                Output = output,
+                Errors = errors,
+                Success = process.ExitCode == 0
+            };
+        }
+    }
+}
+
+## Supporting Classes
+
+```csharp
+public class BatchResult
+{
+    public int SuccessCount { get; set; }
+    public int ErrorCount { get; set; }
+    public List<string> GeneratedFiles { get; set; } = new List<string>();
+    public List<FailedFile> FailedFiles { get; set; } = new List<FailedFile>();
+    
+    public bool AllSucceeded => ErrorCount == 0;
+    public string Summary => $"{SuccessCount} succeeded, {ErrorCount} failed";
+}
+
+public class FailedFile
+{
+    public string Path { get; set; }
+    public string Reason { get; set; }
+}
+
+public class VideoResult
+{
+    public bool Success { get; set; }
+    public string OutputFile { get; set; }
+    public string Error { get; set; }
 }
 ```
 
-### 2. Parse Output for User Feedback
-The output contains useful information about what went wrong:
+## Command Line Usage
+
+### Basic Conversion
+```bash
+usfm-to-srt.exe "C:\Books\42MRK.SFM" "C:\Timing\C01-01-MRK-01-timing.txt"
+```
+
+### With Custom Output Path
+```bash
+usfm-to-srt.exe "C:\Books\42MRK.SFM" "C:\Timing\C01-01-MRK-01-timing.txt" "C:\Output\mark-ch1.srt"
+```
+
+### Output Naming Convention
+If you don't specify output file, the converter generates:
+- Input: `42MRK.SFM` → Output: `42MRK.srt`
+- Input: `01GEN.SFM` → Output: `01GEN.srt`
+
+## Best Practices
+
+### 1. Validate Input Files Before Conversion
+Check that files exist before calling the converter:
 
 ```csharp
-public ValidationError ParseValidationError(string output)
+public bool ValidateInputs(string usfmFile, string timingFile, out string error)
+{
+    if (!File.Exists(usfmFile))
+    {
+        error = $"USFM file not found: {usfmFile}";
+        return false;
+    }
+    
+    if (!File.Exists(timingFile))
+    {
+        error = $"Timing file not found: {timingFile}";
+        return false;
+    }
+    
+    error = null;
+    return true;
+}
+```
+
+### 2. Use Temporary Files for Intermediate SRT Files
+If generating video, create SRT in temp directory:
+
+```csharp
+var tempSrt = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.srt");
+try
+{
+    // Convert to SRT
+    var result = converter.Convert(usfmFile, timingFile, tempSrt);
+    
+    if (result.Success)
+    {
+        // Use SRT for video generation
+        GenerateVideo(audioFile, tempSrt, outputVideo);
+    }
+}
+finally
+{
+    // Cleanup
+    if (File.Exists(tempSrt))
+        File.Delete(tempSrt);
+}
+```
+
+### 3. Capture and Log Converter Output
+Always capture stdout and stderr for debugging:
+
+```csharp
+public ConversionResult ConvertWithLogging(string usfmFile, string timingFile, string outputFile)
+{
+    var result = converter.Convert(usfmFile, timingFile, outputFile);
+    
+    // Log to file or application log
+    logger.LogInformation($"USFM to SRT conversion: {(result.Success ? "SUCCESS" : "FAILED")}");
+    logger.LogInformation($"USFM: {usfmFile}");
+    logger.LogInformation($"Timing: {timingFile}");
+    logger.LogInformation($"Output: {outputFile}");
+    
+    if (!string.IsNullOrEmpty(result.Output))
+        logger.LogInformation($"Converter output: {result.Output}");
+    
+    if (!result.Success && !string.IsNullOrEmpty(result.Errors))
+        logger.LogError($"Converter errors: {result.Errors}");
+    
+    return result;
+}
+```
+
+### 4. Parse Output for Progress Information
+The converter outputs progress information that you can display to users:
+
+```csharp
+public string ParseConversionStats(string output)
 {
     // Look for error patterns like:
     // "At Point(row=272, column=180):"
     
     var match = Regex.Match(output, 
         @"At Point\(row=(\d+), column=(\d+)\):(.+)");
+    // Example output: "Parsed 45 verses, 121 timing entries, generated 120 subtitles"
+    var match = Regex.Match(output, @"generated (\d+) subtitles");
     
     if (match.Success)
     {
-        return new ValidationError
-        {
-            Row = int.Parse(match.Groups[1].Value),
-            Column = int.Parse(match.Groups[2].Value),
-            Character = match.Groups[3].Value.Trim()
-        };
+        return $"Successfully generated {match.Groups[1].Value} subtitles";
     }
     
-    return null;
+    return "Conversion completed";
 }
 ```
 
-### 3. Provide Clear User Interface
+### 5. Provide Clear User Interface
 
-**Recommended UI Flow:**
+**Recommended UI Flow for Video Generation:**
 
-1. User selects USFM file
-2. Start conversion (without --ignore-errors)
-3. If exit code = 2:
-   - Show dialog: "USFM validation error detected"
-   - Display error details (row, column)
-   - Offer two buttons:
-     - **"Fix USFM" (default)** - Cancel and let user fix
-     - **"Convert Anyway"** - Retry with --ignore-errors
-   - Include warning: "Some data may be lost"
-4. If exit code = 1:
-   - Show error dialog with details
-5. If exit code = 0:
-   - Show success notification
-   - Optionally open CSV file
-
-### 4. Logging and Diagnostics
-
-Always log the full output and exit code for troubleshooting:
+1. User selects USFM file, timing file, and audio file
+2. Show progress: "Generating subtitles..."
+3. Call converter to create SRT
+4. If successful:
+   - Show progress: "Creating video..."
+   - Generate video with FFmpeg
+   - Show success: "Video created successfully!"
+   - Offer to open video file
+5. If failed:
+   - Show error dialog with details from stderr
+   - Offer to view log file
 
 ```csharp
-Logger.Info($"Converting {inputPath}");
-var result = converter.ConvertFile(inputPath);
-Logger.Info($"Exit code: {result.ExitCode}");
-Logger.Info($"Output:\n{result.Output}");
-
-if (!result.Success)
+public async Task<bool> GenerateVideoWithUI(
+    string usfmFile, 
+    string timingFile, 
+    string audioFile,
+    string outputVideo,
+    IProgress<string> progress)
 {
-    Logger.Error($"Conversion failed:\n{result.Errors}");
+    progress?.Report("Generating subtitles from USFM...");
+    
+    var tempSrt = Path.GetTempFileName() + ".srt";
+    var converter = new UsfmToSrtConverter(@".\dist\usfm-to-srt.exe");
+    
+    var result = await Task.Run(() => 
+        converter.Convert(usfmFile, timingFile, tempSrt));
+    
+    if (!result.Success)
+    {
+        MessageBox.Show(
+            $"Failed to generate subtitles:\n\n{result.Errors}",
+            "Error",
+            MessageBoxButtons.OK,
+            MessageBoxIcon.Error);
+        return false;
+    }
+    
+    progress?.Report("Creating video with subtitles...");
+    
+    // Generate video (FFmpeg or other tool)
+    var videoResult = await GenerateVideoAsync(audioFile, tempSrt, outputVideo);
+    
+    File.Delete(tempSrt); // Cleanup
+    
+    if (videoResult)
+    {
+        progress?.Report("Video created successfully!");
+        
+        var open = MessageBox.Show(
+            $"Video saved to:\n{outputVideo}\n\nOpen now?",
+            "Success",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Information);
+        
+        if (open == DialogResult.Yes)
+        {
+            Process.Start(new ProcessStartInfo(outputVideo) { UseShellExecute = true });
+        }
+        
+        return true;
+    }
+    
+    return false;
 }
 ```
 
 ## Testing Checklist
 
-- [ ] Test with valid USFM file → expect exit code 0
-- [ ] Test with invalid USFM file → expect exit code 2
-- [ ] Test with non-existent file → expect exit code 1
-- [ ] Test with `--ignore-errors` on invalid file → expect exit code 0 or 1
-- [ ] Test batch conversion with mixed valid/invalid files
-- [ ] Verify CSV output has UTF-8 BOM encoding (opens correctly in Excel)
-- [ ] Test on machine without Python installed (EXE should be standalone)
+- [ ] Test with valid USFM + timing file → expect exit code 0, SRT generated
+- [ ] Test with missing USFM file → expect exit code 1, error message
+- [ ] Test with missing timing file → expect exit code 1, error message
+- [ ] Test with mismatched files (different chapters) → expect partial or no output
+- [ ] Test with USFM containing special characters (Devanagari, Arabic, etc.) → verify UTF-8 preserved
+- [ ] Test with multiple chapters in USFM → verify only target chapter extracted
+- [ ] Test SRT output in video player (VLC, Media Player) → verify timing and text display
+- [ ] Test on machine without Python installed → verify EXE runs standalone
+- [ ] Test full video pipeline → USFM + timing + audio → video with subtitles
 
 ## Troubleshooting
 
 ### "File not found" error
-- Ensure the path to `usfm-converter.exe` is correct
+- Ensure the path to `usfm-to-srt.exe` is correct
 - Use absolute paths or ensure working directory is set correctly
+- Verify the EXE was built successfully (check `dist\` folder)
 
 ### Exit code always 1
-- Check if the input file exists
-- Verify file has read permissions
-- Check StandardError output for details
+- Check if input files exist (USFM and timing file)
+- Verify files have read permissions
+- Check StandardError output for specific error message
+- Ensure timing file format matches expected structure (tab-delimited with chapter info)
+
+### SRT file generated but empty
+- Check if chapter in timing file matches chapter in USFM
+- Verify timing file has `\separators` header
+- Ensure verse numbers in timing file exist in USFM chapter
 
 ### Unicode/special characters not showing correctly
-- The CSV uses UTF-8 with BOM encoding
-- Open in modern text editors or Excel 2016+
-- For older programs, may need to specify UTF-8 encoding
+- SRT files use UTF-8 encoding
+- Test with media players that support UTF-8 (VLC, Windows Media Player)
+- Verify video encoding settings preserve UTF-8
+
+### Video generation fails
+- Check FFmpeg installation and path
+- Verify SRT file is valid (open in text editor)
+- Test SRT separately from audio in video player
+- Check FFmpeg error output for codec issues
 
 ## Support
 
-For issues with the converter itself, check:
-- Output messages (StandardOutput)
-- Error messages (StandardError)  
-- Exit code
-- Log files (if implemented)
+For issues with the converter:
+1. Check error messages in StandardError
+2. Verify exit code (0 = success, 1 = error)
+3. Review output messages in StandardOutput
+4. Test converter directly from command line to isolate C# integration issues
+
+        }
+        
+        return true;
+    }
+    
+    return false;
+}
+```
+
+## Testing Checklist
+
+- [ ] Test with valid USFM + timing file → expect exit code 0, SRT generated
+- [ ] Test with missing USFM file → expect exit code 1, error message
+- [ ] Test with missing timing file → expect exit code 1, error message
+- [ ] Test with mismatched files (different chapters) → expect partial or no output
+- [ ] Test with USFM containing special characters (Devanagari, Arabic, etc.) → verify UTF-8 preserved
+- [ ] Test with multiple chapters in USFM → verify only target chapter extracted
+- [ ] Test SRT output in video player (VLC, Media Player) → verify timing and text display
+- [ ] Test on machine without Python installed → verify EXE runs standalone
+- [ ] Test full video pipeline → USFM + timing + audio → video with subtitles
+
+## Troubleshooting
+
+### "File not found" error
+- Ensure the path to `usfm-to-srt.exe` is correct
+- Use absolute paths or ensure working directory is set correctly
+- Verify the EXE was built successfully (check `dist\` folder)
+
+### Exit code always 1
+- Check if input files exist (USFM and timing file)
+- Verify files have read permissions
+- Check StandardError output for specific error message
+- Ensure timing file format matches expected structure (tab-delimited with chapter info)
+
+### SRT file generated but empty
+- Check if chapter in timing file matches chapter in USFM
+- Verify timing file has `\separators` header
+- Ensure verse numbers in timing file exist in USFM chapter
+
+### Unicode/special characters not showing correctly
+- SRT files use UTF-8 encoding
+- Test with media players that support UTF-8 (VLC, Windows Media Player)
+- Verify video encoding settings preserve UTF-8
+
+### Video generation fails
+- Check FFmpeg installation and path
+- Verify SRT file is valid (open in text editor)
+- Test SRT separately from audio in video player
+- Check FFmpeg error output for codec issues
+
+## Support
+
+For issues with the converter:
+1. Check error messages in StandardError
+2. Verify exit code (0 = success, 1 = error)
+3. Review output messages in StandardOutput
+4. Test converter directly from command line to isolate C# integration issues
