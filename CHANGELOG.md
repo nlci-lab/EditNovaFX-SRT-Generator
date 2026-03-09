@@ -5,6 +5,41 @@ All notable changes to the USFM to SRT Converter will be documented in this file
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] - v3.0.0
+
+### Added - Batch Processing Support
+- **Batch Mode:** Process entire books with multiple timing files at once
+- **Folder Input:** Pass a folder containing timing files instead of individual files
+- **Combined Output:** `--combined` flag to merge all chapters into single SRT file
+- **Smart Detection:** Automatically detects single vs batch mode based on input
+- **Chapter Sorting:** Automatically sorts timing files by chapter number
+
+### Changed
+- **CLI Interface:** Enhanced to support both single and batch modes
+- **Version:** Updated to v3.0 to reflect major new feature
+- **Help Text:** Updated usage examples to show batch processing options
+
+### Technical Details
+- Batch processing maintains backward compatibility with single file mode
+- Combined mode creates sequential subtitle numbering across all chapters
+- Output files named as `{book}_ch{N}.srt` for separate mode
+- Output file named as `{book}_complete.srt` for combined mode
+- Timing files automatically sorted by chapter using regex pattern
+
+### Example Usage
+```bash
+# Single chapter (backward compatible)
+usfm-to-srt.exe 42MRK.SFM C01-01-MRK-01-timing.txt
+
+# Batch processing - separate files
+usfm-to-srt.exe 42MRK.SFM ./timing_files/ ./output/
+
+# Batch processing - combined file
+usfm-to-srt.exe 42MRK.SFM ./timing_files/ ./output/ --combined
+```
+
+---
+
 ## [0.1.0-alpha] - 2026-03-09
 
 ### ⚠️ Alpha Release Warning

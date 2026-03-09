@@ -1,11 +1,15 @@
 """
 USFM to SRT Converter
 Converts USFM Bible files + timing files to SRT subtitle format
+Supports single chapter or batch processing for entire books
 """
 import sys
 import re
 from pathlib import Path
 from datetime import timedelta
+import glob
+
+VERSION = "0.1.1-alpha"
 
 
 class USFMParser:
@@ -292,10 +296,15 @@ class SRTGenerator:
         
         return ''
     
-    def generate(self):
-        """Generate SRT content"""
+    def generate(self, start_counter=1):
+        """
+        Generate SRT content
+        
+        Args:
+            start_counter: Starting subtitle number (for combined mode)
+        """
         srt_lines = []
-        subtitle_counter = 1
+        subtitle_counter = start_counter
         
         # First pass: identify verses that have segments
         verse_segments_map = {}  # verse_num -> list of timing entries
@@ -381,11 +390,11 @@ def convert_to_srt(usfm_file, timing_file, output_file=None):
     timing_path = Path(timing_file)
     
     if not usfm_path.exists():
-        print(f"✗ USFM file not found: {usfm_path}")
+        print(f"[-] USFM file not found: {usfm_path}")
         return False
     
     if not timing_path.exists():
-        print(f"✗ Timing file not found: {timing_path}")
+        print(f"[-] Timing file not found: {timing_path}")
         return False
     
     # Default output file
@@ -394,7 +403,7 @@ def convert_to_srt(usfm_file, timing_file, output_file=None):
     else:
         output_file = Path(output_file)
     
-    print(f"\n📖 Processing:")
+    print(f"\n[*] Processing:")
     print(f"   USFM:   {usfm_path.name}")
     print(f"   Timing: {timing_path.name}")
     
@@ -423,51 +432,242 @@ def convert_to_srt(usfm_file, timing_file, output_file=None):
         # Count subtitles
         subtitle_count = srt_content.count('\n\n')
         
-        print(f"\n✓ Success!")
+        print(f"\n[+] Success!")
         print(f"   Output: {output_file}")
         print(f"   Subtitles: {subtitle_count}")
         
         return True
         
     except Exception as e:
-        print(f"\n✗ Error: {e}")
+        print(f"\n[-] Error: {e}")
         import traceback
         traceback.print_exc()
         return False
 
 
+def find_timing_files(timing_path):
+    """
+    Find all timing files from a path (file, folder, or pattern)
+    
+    Args:
+        timing_path: Path to timing file, folder, or glob pattern
+    
+    Returns:
+        List of timing file paths sorted by chapter number
+    """
+    timing_path = Path(timing_path)
+    timing_files = []
+    
+    if timing_path.is_file():
+        # Single file
+        timing_files = [timing_path]
+    elif timing_path.is_dir():
+        # Directory - find all .txt files
+        timing_files = list(timing_path.glob('*.txt'))
+    else:
+        # Try as glob pattern
+        pattern_str = str(timing_path)
+        timing_files = [Path(f) for f in glob.glob(pattern_str)]
+    
+    # Sort by chapter number if possible
+    def extract_chapter(filepath):
+        """Extract chapter number from filename like C01-01-MRK-01-timing.txt"""
+        match = re.search(r'C(\d+)', filepath.name)
+        return int(match.group(1)) if match else 0
+    
+    timing_files.sort(key=extract_chapter)
+    return timing_files
+
+
+def convert_batch(usfm_file, timing_files, output_folder=None, combined=False):
+    """
+    Convert multiple chapters to SRT
+    
+    Args:
+        usfm_file: Path to USFM file (whole book)
+        timing_files: List of timing file paths
+        output_folder: Output folder for individual SRT files
+        combined: If True, combine all chapters into one SRT file
+    
+    Returns:
+        True if all conversions succeeded
+    """
+    usfm_path = Path(usfm_file)
+    
+    if not usfm_path.exists():
+        print(f"[-] USFM file not found: {usfm_path}")
+        return False
+    
+    if not timing_files:
+        print("[-] No timing files found")
+        return False
+    
+    # Setup output folder
+    if output_folder:
+        output_folder = Path(output_folder)
+        output_folder.mkdir(parents=True, exist_ok=True)
+    else:
+        output_folder = usfm_path.parent
+    
+    print(f"\n[*] Batch Processing:")
+    print(f"   USFM:    {usfm_path.name}")
+    print(f"   Chapters: {len(timing_files)}")
+    print(f"   Output:  {output_folder}")
+    print(f"   Mode:    {'Combined' if combined else 'Separate files'}")
+    print(f"")
+    
+    success_count = 0
+    failed_count = 0
+    empty_count = 0
+    all_srt_content = []
+    subtitle_offset = 1  # For combined mode
+    
+    for i, timing_file in enumerate(timing_files, 1):
+        timing_path = Path(timing_file)
+        
+        if not timing_path.exists():
+            print(f"  [{i}/{len(timing_files)}] [-] Timing file not found: {timing_path.name}")
+            failed_count += 1
+            continue
+        
+        try:
+            # Read files
+            usfm_content = usfm_path.read_text(encoding='utf-8')
+            timing_content = timing_path.read_text(encoding='utf-8')
+            
+            # Parse timing file first to get chapter number
+            timing_parser = TimingParser(timing_content)
+            chapter_num = timing_parser.chapter or "unknown"
+            
+            # Parse USFM with target chapter
+            usfm_parser = USFMParser(usfm_content, target_chapter=timing_parser.chapter)
+            
+            # Generate SRT
+            generator = SRTGenerator(usfm_parser, timing_parser)
+            
+            if combined:
+                # Generate with offset for combined mode
+                srt_content = generator.generate(subtitle_offset)
+                all_srt_content.append(srt_content)
+                # Update offset for next chapter
+                subtitle_offset += srt_content.count('\n\n')
+            else:
+                # Generate separate file
+                srt_content = generator.generate()
+                
+                # Determine output filename
+                output_file = output_folder / f"{usfm_path.stem}_ch{chapter_num}.srt"
+                output_file.write_text(srt_content, encoding='utf-8')
+            
+            subtitle_count = srt_content.count('\n\n')
+            
+            if subtitle_count == 0:
+                print(f"  [{i}/{len(timing_files)}] [!] Chapter {chapter_num}: 0 subtitles (timing file may not match USFM)")
+                empty_count += 1
+            else:
+                print(f"  [{i}/{len(timing_files)}] [+] Chapter {chapter_num}: {subtitle_count} subtitles")
+            
+            success_count += 1
+            
+        except Exception as e:
+            print(f"  [{i}/{len(timing_files)}] [-] Error processing {timing_path.name}: {e}")
+            failed_count += 1
+    
+    # Write combined file if requested
+    if combined and all_srt_content:
+        combined_file = output_folder / f"{usfm_path.stem}_complete.srt"
+        combined_content = '\n'.join(all_srt_content)
+        combined_file.write_text(combined_content, encoding='utf-8')
+        total_subtitles = combined_content.count('\n\n')
+        print(f"\n[+] Combined SRT: {combined_file.name}")
+        print(f"   Total subtitles: {total_subtitles}")
+    
+    print(f"\n{'='*60}")
+    print(f"[+] Completed: {success_count} succeeded, {failed_count} failed")
+    if empty_count > 0:
+        print(f"[!] Warning: {empty_count} chapter(s) produced 0 subtitles")
+        print(f"    (Timing files may be for different book than USFM)")
+    print(f"{'='*60}")
+    
+    return failed_count == 0
+
+
 def main():
     """Main entry point"""
     print("="*60)
-    print("  USFM to SRT Converter v2.0")
+    print(f"  USFM to SRT Converter v{VERSION}")
     print("="*60)
     
-    if len(sys.argv) < 3:
+    # Parse arguments
+    args = sys.argv[1:]
+    combined = '--combined' in args
+    if combined:
+        args.remove('--combined')
+    
+    if len(args) < 2:
         print("""
-Usage:
+Usage - Single Chapter:
   python usfm_to_srt.py <usfm_file> <timing_file> [output_file]
 
+Usage - Multiple Chapters (Batch):
+  python usfm_to_srt.py <usfm_file> <timing_folder> [output_folder]
+  python usfm_to_srt.py <usfm_file> <timing_folder> [output_folder] --combined
+
 Examples:
-  python usfm_to_srt.py 42MRKsnd.SFM C01-01-MRK-01-timing.txt
-  python usfm_to_srt.py 42MRKsnd.SFM C01-01-MRK-01-timing.txt output.srt
+  # Single chapter
+  python usfm_to_srt.py 42MRK.SFM C01-01-MRK-01-timing.txt
+  python usfm_to_srt.py 42MRK.SFM C01-01-MRK-01-timing.txt output.srt
+  
+  # Batch processing (folder of timing files)
+  python usfm_to_srt.py 42MRK.SFM ./timing_files/ ./output/
+  
+  # Batch with combined output (single SRT for entire book)
+  python usfm_to_srt.py 42MRK.SFM ./timing_files/ ./output/ --combined
 
 Input files:
-  - USFM file: Bible text in USFM format
-  - Timing file: Tab-separated timing data with \\separators header
+  - USFM file: Bible text in USFM format (whole book)
+  - Timing file: Single .txt file for one chapter
+  - Timing folder: Folder containing multiple timing files
+
+Options:
+  --combined     Combine all chapters into one SRT file (batch mode only)
 
 Output:
-  - SRT file: Standard subtitle format for video
+  - SRT file(s): Standard subtitle format for video
         """)
-        return
+        sys.exit(1)
     
-    usfm_file = sys.argv[1]
-    timing_file = sys.argv[2]
-    output_file = sys.argv[3] if len(sys.argv) > 3 else None
+    usfm_file = args[0]
+    timing_input = args[1]
+    output = args[2] if len(args) > 2 else None
     
-    success = convert_to_srt(usfm_file, timing_file, output_file)
+    # Detect batch or single mode
+    timing_path = Path(timing_input)
+    
+    if timing_path.is_dir():
+        # Batch mode: folder of timing files
+        timing_files = find_timing_files(timing_path)
+        if not timing_files:
+            print(f"\n[-] No timing files found in: {timing_path}")
+            sys.exit(1)
+        
+        success = convert_batch(usfm_file, timing_files, output, combined=combined)
+    elif timing_path.exists() and timing_path.is_file():
+        # Single mode: one timing file
+        if combined:
+            print("\n[!] Warning: --combined flag ignored (single file mode)")
+        success = convert_to_srt(usfm_file, timing_input, output)
+    else:
+        # Try as glob pattern
+        timing_files = find_timing_files(timing_input)
+        if timing_files:
+            success = convert_batch(usfm_file, timing_files, output, combined=combined)
+        else:
+            print(f"\n[-] Timing file/folder not found: {timing_input}")
+            sys.exit(1)
     
     if success:
-        print("\n✨ Done!")
+        print("\n[*] Done!")
         sys.exit(0)
     else:
         sys.exit(1)

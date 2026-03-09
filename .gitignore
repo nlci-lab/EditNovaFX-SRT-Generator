@@ -57,3 +57,5 @@ desktop.ini
 # Input files
 *.sfm
 C*.txt
+mrk-timings/
+output/

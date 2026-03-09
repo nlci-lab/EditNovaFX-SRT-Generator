@@ -197,7 +197,81 @@ else
 }
 ```
 
-### Example 2: Batch Chapter Processing
+### Example 2: Batch Chapter Processing (Built-in)
+
+**New in v3.0:** The converter now supports batch processing natively!
+
+```csharp
+/// <summary>
+/// Process entire book using converter's built-in batch processing
+/// </summary>
+public ConversionResult ProcessEntireBook(
+    string usfmFile,
+    string timingFolder,
+    string outputFolder,
+    bool combined = false)
+{
+    var converter = new UsfmToSrtConverter(@".\dist\usfm-to-srt.exe");
+    
+    Directory.CreateDirectory(outputFolder);
+    
+    var startInfo = new ProcessStartInfo
+    {
+        FileName = converter.ConverterPath,
+        RedirectStandardOutput = true,
+        RedirectStandardError = true,
+        UseShellExecute = false,
+        CreateNoWindow = true
+    };
+    
+    // Build arguments for batch mode
+    var args = $"\"{usfmFile}\" \"{timingFolder}\" \"{outputFolder}\"";
+    if (combined)
+    {
+        args += " --combined";
+    }
+    
+    startInfo.Arguments = args;
+    
+    using (var process = Process.Start(startInfo))
+    {
+        string output = process.StandardOutput.ReadToEnd();
+        string errors = process.StandardError.ReadToEnd();
+        
+        process.WaitForExit();
+        
+        return new ConversionResult
+        {
+            ExitCode = process.ExitCode,
+            Output = output,
+            Errors = errors,
+            Success = process.ExitCode == 0
+        };
+    }
+}
+```
+
+**Usage:**
+```csharp
+// Process all chapters as separate SRT files
+var result = ProcessEntireBook(
+    usfmFile: @"C:\Bible\42MRK.SFM",
+    timingFolder: @"C:\Timing\Mark\",
+    outputFolder: @"C:\Output\Subtitles\"
+);
+
+// OR: Generate one combined SRT for entire book
+var result = ProcessEntireBook(
+    usfmFile: @"C:\Bible\42MRK.SFM",
+    timingFolder: @"C:\Timing\Mark\",
+    outputFolder: @"C:\Output\Subtitles\",
+    combined: true  // Creates 42MRK_complete.srt
+);
+```
+
+### Example 3: Manual Batch Processing (C# Loop)
+
+If you need more control (progress reporting, custom filenames), you can still loop manually:
 
 ```csharp
 public async Task<BatchResult> ProcessMultipleChapters(
@@ -239,7 +313,7 @@ public async Task<BatchResult> ProcessMultipleChapters(
 }
 ```
 
-### Example 3: Full Video Pipeline Integration
+### Example 4: Full Video Pipeline Integration
 
 ```csharp
 public class VideoGenerator

@@ -6,6 +6,8 @@ Convert USFM Bible files + timing data to SRT subtitle format for video generati
 
 - ✅ **Standalone EXE** - Build once, run anywhere (no Python needed on user machines)
 - ✅ **Pure Python** - No external dependencies for runtime
+- ✅ **Batch Processing** - Convert entire books (all chapters) at once
+- ✅ **Combined Output** - Merge all chapters into one SRT file
 - ✅ **Clean Text Extraction** - Removes footnotes, cross-references, and USFM markers
 - ✅ **Automatic Segmentation** - Splits verses based on timing and separators
 - ✅ **Section Headings** - Includes section titles from `\s` markers
@@ -95,7 +97,9 @@ Standard SRT format compatible with all video editors:
 
 ## 📖 Usage Examples
 
-### Using the Standalone EXE
+### Single Chapter Conversion
+
+**Using the Standalone EXE:**
 ```bash
 # Convert single chapter
 usfm-to-srt.exe 42MRKsnd.SFM C01-01-MRK-01-timing.txt
@@ -107,7 +111,7 @@ usfm-to-srt.exe 42MRKsnd.SFM C01-01-MRK-01-timing.txt mark-chapter1.srt
 usfm-to-srt.exe
 ```
 
-### Using Python Script
+**Using Python Script:**
 ```bash
 # Convert single chapter
 python usfm_to_srt.py 42MRKsnd.SFM C01-01-MRK-01-timing.txt
@@ -117,6 +121,74 @@ python usfm_to_srt.py 42MRKsnd.SFM C01-01-MRK-01-timing.txt mark-chapter1.srt
 
 # View help
 python usfm_to_srt.py
+```
+
+### Batch Processing (Entire Book)
+
+**Process all chapters separately:**
+```bash
+# EXE version
+usfm-to-srt.exe 42MRK.SFM ./timing_files/ ./output/
+
+# Python version
+python usfm_to_srt.py 42MRK.SFM ./timing_files/ ./output/
+```
+
+This will:
+- Find all `.txt` timing files in `./timing_files/` folder
+- Process each chapter separately
+- Output: `42MRK_ch1.srt`, `42MRK_ch2.srt`, `42MRK_ch3.srt`, etc.
+
+**Combine all chapters into one SRT:**
+```bash
+# EXE version
+usfm-to-srt.exe 42MRK.SFM ./timing_files/ ./output/ --combined
+
+# Python version
+python usfm_to_srt.py 42MRK.SFM ./timing_files/ ./output/ --combined
+```
+
+This will:
+- Process all chapters
+- Merge into single SRT file: `42MRK_complete.srt`
+- Subtitle numbers continue sequentially across chapters
+
+### Batch Processing Examples
+
+**Example folder structure:**
+```
+project/
+├── 42MRK.SFM                    # USFM file (whole book)
+└── timing_files/
+    ├── C01-01-MRK-01-timing.txt  # Chapter 1
+    ├── C02-01-MRK-02-timing.txt  # Chapter 2
+    ├── C03-01-MRK-03-timing.txt  # Chapter 3
+    └── ...                       # More chapters
+```
+
+**Convert all chapters:**
+```bash
+python usfm_to_srt.py 42MRK.SFM timing_files/ output/
+```
+
+**Output:**
+```
+output/
+├── 42MRK_ch1.srt     # Chapter 1 subtitles
+├── 42MRK_ch2.srt     # Chapter 2 subtitles
+├── 42MRK_ch3.srt     # Chapter 3 subtitles
+└── ...
+```
+
+**Combined output:**
+```bash
+python usfm_to_srt.py 42MRK.SFM timing_files/ output/ --combined
+```
+
+**Output:**
+```
+output/
+└── 42MRK_complete.srt  # All chapters in one file
 ```
 
 ## 🏗️ Building the EXE

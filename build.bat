@@ -20,6 +20,14 @@ echo Python found!
 python --version
 echo.
 
+REM Extract version from usfm_to_srt.py
+echo Extracting version...
+for /f "tokens=2 delims==" %%i in ('findstr /C:"VERSION = " usfm_to_srt.py') do set VERSION_LINE=%%i
+for /f "tokens=* delims= " %%a in ("%VERSION_LINE%") do set VERSION_LINE=%%a
+set VERSION=%VERSION_LINE:"=%
+echo Version: %VERSION%
+echo.
+
 echo [1/4] Installing PyInstaller...
 echo.
 pip install pyinstaller
@@ -43,7 +51,7 @@ echo.
 echo [3/4] Building standalone EXE...
 echo This may take 1-2 minutes...
 echo.
-pyinstaller --onefile --name usfm-to-srt --console usfm_to_srt.py
+pyinstaller --onefile --name usfm-to-srt-v%VERSION% --console usfm_to_srt.py
 if errorlevel 1 (
     echo ERROR: Build failed
     pause
@@ -52,12 +60,12 @@ if errorlevel 1 (
 
 echo.
 echo [4/4] Verifying EXE...
-if exist "dist\usfm-to-srt.exe" (
+if exist "dist\usfm-to-srt-v%VERSION%.exe" (
     echo.
-    echo SUCCESS! EXE created at: dist\usfm-to-srt.exe
+    echo SUCCESS! EXE created at: dist\usfm-to-srt-v%VERSION%.exe
     
     REM Get file size
-    for %%A in ("dist\usfm-to-srt.exe") do (
+    for %%A in ("dist\usfm-to-srt-v%VERSION%.exe") do (
         set size=%%~zA
         set /a sizeInMB=%%~zA/1024/1024
     )
@@ -66,7 +74,7 @@ if exist "dist\usfm-to-srt.exe" (
     echo.
     echo Testing EXE with sample files...
     if exist "42MRKsnd.SFM" if exist "C01-01-MRK-01-timing.txt" (
-        dist\usfm-to-srt.exe 42MRKsnd.SFM C01-01-MRK-01-timing.txt test-output.srt
+        dist\usfm-to-srt-v%VERSION%.exe 42MRKsnd.SFM C01-01-MRK-01-timing.txt test-output.srt
         if errorlevel 1 (
             echo WARNING: EXE test failed
         ) else (
@@ -85,13 +93,13 @@ if exist "dist\usfm-to-srt.exe" (
     echo ============================================
     echo.
     echo Your standalone EXE is ready:
-    echo   dist\usfm-to-srt.exe
+    echo   dist\usfm-to-srt-v%VERSION%.exe
     echo.
     echo Usage:
-    echo   dist\usfm-to-srt.exe [USFM_FILE] [TIMING_FILE] [OUTPUT_FILE]
+    echo   dist\usfm-to-srt-v%VERSION%.exe [USFM_FILE] [TIMING_FILE] [OUTPUT_FILE]
     echo.
     echo Example:
-    echo   dist\usfm-to-srt.exe 42MRKsnd.SFM C01-01-MRK-01-timing.txt output.srt
+    echo   dist\usfm-to-srt-v%VERSION%.exe 42MRKsnd.SFM C01-01-MRK-01-timing.txt output.srt
     echo.
     echo You can now:
     echo   1. Copy it to any Windows machine (no Python needed^)
