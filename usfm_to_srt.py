@@ -9,6 +9,14 @@ from pathlib import Path
 from datetime import timedelta
 import glob
 
+# Import validation module (optional)
+try:
+    from validator import BatchValidator, USFM_GRAMMAR_AVAILABLE
+    VALIDATION_AVAILABLE = True
+except ImportError:
+    VALIDATION_AVAILABLE = False
+    USFM_GRAMMAR_AVAILABLE = False
+
 VERSION = "0.1.1-alpha"
 
 
@@ -30,6 +38,9 @@ class USFMParser:
         
         # Remove cross-references \x + ... \x* (everything between including nested markers)
         text = re.sub(r'\\x\s*\+[^\\]*(?:\\[^\\]+)*?\\x\*', '', text)
+        
+        # Remove figures \fig ... \fig* (everything between including nested markers)
+        text = re.sub(r'\\fig\s*[^\\]*(?:\\[^\\]+)*?\\fig\*', '', text)
         
         # Remove character formatting markers like \bk ... \bk*, \wj ... \wj*, etc.
         text = re.sub(r'\\(?:bk|wj|nd|tl|qs)\s*([^\\]*?)\\(?:bk|wj|nd|tl|qs)\*', r'\1', text)
@@ -70,6 +81,7 @@ class USFMParser:
                     
                     # If we've passed our target chapter, stop parsing
                     if self.chapter and int(self.chapter) > int(self.target_chapter):
+                        self.chapter = str(self.target_chapter)
                         break
                 else:
                     in_target_chapter = True  # Parse all chapters if no target specified
@@ -604,6 +616,15 @@ def main():
     if combined:
         args.remove('--combined')
     
+    # Check for validation flags
+    validate_only = '--validate' in args
+    if validate_only:
+        args.remove('--validate')
+    
+    skip_validation = '--skip-validation' in args
+    if skip_validation:
+        args.remove('--skip-validation')
+    
     if len(args) < 2:
         print("""
 Usage - Single Chapter:
@@ -612,6 +633,9 @@ Usage - Single Chapter:
 Usage - Multiple Chapters (Batch):
   python usfm_to_srt.py <usfm_file> <timing_folder> [output_folder]
   python usfm_to_srt.py <usfm_file> <timing_folder> [output_folder] --combined
+
+Usage - Validation Only:
+  python usfm_to_srt.py <usfm_file> <timing_folder> --validate
 
 Examples:
   # Single chapter
@@ -630,7 +654,9 @@ Input files:
   - Timing folder: Folder containing multiple timing files
 
 Options:
-  --combined     Combine all chapters into one SRT file (batch mode only)
+  --combined          Combine all chapters into one SRT file (batch mode only)
+  --validate          Validate files only (no conversion)
+  --skip-validation   Skip validation and proceed directly to conversion
 
 Output:
   - SRT file(s): Standard subtitle format for video
@@ -651,16 +677,94 @@ Output:
             print(f"\n[-] No timing files found in: {timing_path}")
             sys.exit(1)
         
+        # Run validation if requested or available (unless skipped)
+        if VALIDATION_AVAILABLE and not skip_validation:
+            validator = BatchValidator()
+            reports, all_valid = validator.validate_conversion(
+                usfm_file,
+                timing_files,
+                verbose=True
+            )
+            
+            if validate_only:
+                # Just validate, don't convert
+                print(validator.generate_summary(reports))
+                sys.exit(0 if all_valid else 1)
+            
+            if not all_valid:
+                print("\n[-] Validation failed. Fix errors before converting.")
+                print("    Use --skip-validation to convert anyway (not recommended).")
+                print(validator.generate_summary(reports))
+                sys.exit(1)
+            
+            print("\n[+] Validation passed! Proceeding with conversion...\n")
+        elif not VALIDATION_AVAILABLE:
+            if validate_only:
+                print("\n[-] Error: Validation module not available.")
+                print("    Install dependencies: pip install -r requirements.txt")
+                sys.exit(1)
+            print("\n[!] Note: Validation skipped (usfm-grammar not installed)")
+            print("    Install with: pip install usfm-grammar==3.1.2\n")
+        
         success = convert_batch(usfm_file, timing_files, output, combined=combined)
     elif timing_path.exists() and timing_path.is_file():
         # Single mode: one timing file
         if combined:
             print("\n[!] Warning: --combined flag ignored (single file mode)")
+        
+        # Run validation if requested
+        if VALIDATION_AVAILABLE and not skip_validation:
+            validator = BatchValidator()
+            reports, all_valid = validator.validate_conversion(
+                usfm_file,
+                [timing_input],
+                verbose=True
+            )
+            
+            if validate_only:
+                print(validator.generate_summary(reports))
+                sys.exit(0 if all_valid else 1)
+            
+            if not all_valid:
+                print("\n[-] Validation failed. Fix errors before converting.")
+                print("    Use --skip-validation to convert anyway (not recommended).")
+                sys.exit(1)
+            
+            print("\n[+] Validation passed! Proceeding with conversion...\n")
+        elif not VALIDATION_AVAILABLE and validate_only:
+            print("\n[-] Error: Validation module not available.")
+            print("    Install dependencies: pip install -r requirements.txt")
+            sys.exit(1)
+        
         success = convert_to_srt(usfm_file, timing_input, output)
     else:
         # Try as glob pattern
         timing_files = find_timing_files(timing_input)
         if timing_files:
+            # Run validation if requested
+            if VALIDATION_AVAILABLE and not skip_validation:
+                validator = BatchValidator()
+                reports, all_valid = validator.validate_conversion(
+                    usfm_file,
+                    timing_files,
+                    verbose=True
+                )
+                
+                if validate_only:
+                    print(validator.generate_summary(reports))
+                    sys.exit(0 if all_valid else 1)
+                
+                if not all_valid:
+                    print("\n[-] Validation failed. Fix errors before converting.")
+                    print("    Use --skip-validation to convert anyway (not recommended).")
+                    sys.exit(1)
+                
+                print("\n[+] Validation passed! Proceeding with conversion...\n")
+            elif not VALIDATION_AVAILABLE and validate_only:
+                print("\n[-] Error: Validation module not available.")
+                print("    Install dependencies: pip install -r requirements.txt")
+                sys.exit(1)
+            
             success = convert_batch(usfm_file, timing_files, output, combined=combined)
         else:
             print(f"\n[-] Timing file/folder not found: {timing_input}")

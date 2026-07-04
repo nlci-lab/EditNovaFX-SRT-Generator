@@ -1,5 +1,5 @@
-# No runtime dependencies required
-# The USFM to SRT converter uses only Python standard library
+# Runtime dependencies
+usfm-grammar==3.1.2  # For USFM validation
 
 # Build dependencies (optional - only needed to create EXE)
 pyinstaller>=5.0.0
