@@ -33,14 +33,14 @@ class USFMParser:
     
     def _clean_text(self, text):
         """Remove USFM markers and notes from text"""
-        # Remove footnotes \f + ... \f* (everything between including nested markers)
-        text = re.sub(r'\\f\s*\+[^\\]*(?:\\[^\\]+)*?\\f\*', '', text)
+        # Remove footnotes \f ... \f* (everything between including nested markers)
+        text = re.sub(r'\\f\s+.*?\\f\*', '', text, flags=re.DOTALL)
         
-        # Remove cross-references \x + ... \x* (everything between including nested markers)
-        text = re.sub(r'\\x\s*\+[^\\]*(?:\\[^\\]+)*?\\x\*', '', text)
+        # Remove cross-references \x ... \x* (everything between including nested markers)
+        text = re.sub(r'\\x\s+.*?\\x\*', '', text, flags=re.DOTALL)
         
-        # Remove figures \fig ... \fig* (everything between including nested markers)
-        text = re.sub(r'\\fig\s*[^\\]*(?:\\[^\\]+)*?\\fig\*', '', text)
+        # Remove figures \fig ... \fig*
+        text = re.sub(r'\\fig\s+.*?\\fig\*', '', text, flags=re.DOTALL)
         
         # Remove character formatting markers like \bk ... \bk*, \wj ... \wj*, etc.
         text = re.sub(r'\\(?:bk|wj|nd|tl|qs)\s*([^\\]*?)\\(?:bk|wj|nd|tl|qs)\*', r'\1', text)
